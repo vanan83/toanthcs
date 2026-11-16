@@ -6,8 +6,8 @@ import { render as drawFig } from './svg.js';
 import { ls, call, SERVER_ON } from './api.js';
 
 // Phiên bản = ngày cập nhật (năm.tháng.ngày). Mỗi lần sửa app: đổi dòng này và tăng CACHE trong sw.js.
-const VERSION = '2026.11.11-10';
-const VERSION_NOTE = 'thêm trang Duyệt mẫu (Quản trị) để kiểm từng dạng bài'; // chỉ ghi chú trong code, không hiện ra màn hình
+const VERSION = '2026.11.16';
+const VERSION_NOTE = 'báo đang chờ máy chủ: thanh chạy, vòng quay trên nút, ô Đang xử lý N giây'; // chỉ ghi chú trong code, không hiện ra màn hình
 const ADMIN = 'Quản trị';
 const LV = ['', 'Dễ', 'Vừa', 'Khó'];
 const $ = (s, el = document) => el.querySelector(s);
