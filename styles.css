@@ -416,3 +416,49 @@ th { color: var(--muted); font-size: .8rem; } .acts { white-space: nowrap; } .ac
 .rv-opts li.ok .key { background: var(--ok); color: #fff; }
 .rv-note { display: grid; gap: 4px; margin-top: 6px; font-weight: 700; font-size: .88rem; color: var(--bad); }
 .rv-note textarea, .rv-out { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: .95rem var(--font); resize: vertical; }
+
+/* ---------- In đề kiểm tra ---------- */
+.prch { margin: 6px 0 10px; }
+.prch-h { border: 0; background: none; padding: 4px 0; font: 800 .95rem var(--font); color: var(--accent); cursor: pointer; text-align: left; }
+.prch-h:hover { text-decoration: underline; }
+.prgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 6px; }
+.prsk { display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; font-size: .92rem; }
+.prsk input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+.prsk small { color: var(--accent); font-weight: 800; margin-right: 2px; }
+.prsk:has(input:checked) { border-color: var(--accent); background: var(--tint); }
+label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-weight: 600; }
+label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.prprev { overflow-x: auto; background: #e9edf3; }
+.paper { --ink: #000; --muted: #333; --accent: #111; --accent2: #444; --orange: #000; --tint: #eee; --line: #bbb; --soft: #fff; --card: #fff;
+  background: #fff; color: #000; max-width: 210mm; margin: 0 auto; padding: 14mm 14mm; font: 12.5pt/1.5 "Times New Roman", Times, serif; box-shadow: 0 2px 14px rgba(0,0,0,.15); }
+.paper .m { font-size: 1.02em; }
+.paper .ph { display: flex; justify-content: space-between; gap: 16px; text-align: center; }
+.paper .ph > div:first-child { min-width: 34%; }
+.paper .ph-r b { font-size: 14pt; }
+.paper .pmuted { color: #333; font-size: 11pt; }
+.paper .pname { margin: 10px 0 4px; } .paper .pname span { display: inline-block; width: 46%; border-bottom: 1px dotted #000; } .paper .pname span.sm { width: 14%; }
+.paper .psec { font: 700 13pt "Times New Roman", serif; margin: 14px 0 2px; }
+.paper .pnote { margin: 0 0 6px; font-style: italic; }
+.paper .pq { margin: 7px 0; break-inside: avoid; page-break-inside: avoid; }
+.paper .popts { display: grid; gap: 2px 14px; margin: 3px 0 0 18px; } .paper .popts.c4 { grid-template-columns: repeat(4, 1fr); }
+.paper .popts.c2 { grid-template-columns: 1fr 1fr; } .paper .popts.c1 { grid-template-columns: 1fr; }
+.paper .pfig { margin: 4px 0; text-align: center; } .paper .pfig .fig { max-width: 62%; max-height: 50mm; width: auto; height: auto; } .paper .pfig .ftab { font-size: 11pt; }
+.paper .pitem { margin: 4px 0 4px 18px; }
+.paper .plines div { border-bottom: 1px dotted #777; height: 8mm; }
+.paper .pans { border-collapse: collapse; margin: 4px 0 8px; } .paper .pans th, .paper .pans td { border: 1px solid #000; min-width: 9mm; height: 7mm; padding: 1px 4px; text-align: center; font-size: 11pt; }
+.paper .pend { text-align: center; font-weight: 700; margin-top: 12px; }
+.paper .pkey { break-before: page; page-break-before: always; margin-top: 18px; padding-top: 10px; border-top: 2px dashed #999; }
+.paper .pkey h2 { text-align: center; margin: 0; font: 700 15pt "Times New Roman", serif; } .paper .pcenter { text-align: center; margin: 2px 0 8px; }
+.paper .pexp summary { font-weight: 700; cursor: pointer; margin: 4px 0; } .paper .pexp p { margin: 3px 0; font-size: 11.5pt; }
+.paper .fig .tx { fill: #000; } .paper .fig .rg { fill: #888; fill-opacity: .22; }
+#printArea { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body { background: #fff !important; padding: 0 !important; }
+  body.printing > *:not(#printArea), body:has(#printArea:not(:empty)) > *:not(#printArea) { display: none !important; }
+  #printArea { display: block; }
+  body::before, body::after { display: none !important; }
+  #printArea .paper { box-shadow: none; padding: 0; max-width: none; }
+  #printArea .pkey { border-top: 0; margin-top: 0; padding-top: 0; }
+  #printArea .pexp summary { list-style: none; }
+}

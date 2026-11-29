@@ -6,8 +6,8 @@ import { render as drawFig } from './svg.js';
 import { ls, call, SERVER_ON } from './api.js';
 
 // Phiên bản = ngày cập nhật (năm.tháng.ngày). Mỗi lần sửa app: đổi dòng này và tăng CACHE trong sw.js.
-const VERSION = '2026.11.16';
-const VERSION_NOTE = 'báo đang chờ máy chủ: thanh chạy, vòng quay trên nút, ô Đang xử lý N giây'; // chỉ ghi chú trong code, không hiện ra màn hình
+const VERSION = '2026.11.30';
+const VERSION_NOTE = 'thêm In đề kiểm tra: trắc nghiệm + tự luận theo tỉ lệ, trang đáp án riêng, in/lưu PDF'; // chỉ ghi chú trong code, không hiện ra màn hình
 const ADMIN = 'Quản trị';
 const LV = ['', 'Dễ', 'Vừa', 'Khó'];
 const $ = (s, el = document) => el.querySelector(s);
@@ -638,6 +638,146 @@ function drawAccounts(data, edit = null) {
   }));
 }
 
+/* ================= IN ĐỀ KIỂM TRA (in giấy / lưu PDF) =================
+ * Trộn câu từ các bài đã chọn: phần I trắc nghiệm (4 phương án), phần II tự luận (mỗi bài 2 ý a, b),
+ * chia điểm theo tỉ lệ (vd 60% – 40%), trang cuối là đáp án + hướng dẫn chấm. In bằng hộp in của trình duyệt
+ * (chọn "Lưu dưới dạng PDF") nên công thức, hình vẽ giữ nét như trên màn hình và chạy được khi mất mạng. */
+const PR_RATIO = [[100, '100% trắc nghiệm', 40, 0], [70, '70% trắc nghiệm – 30% tự luận', 28, 3], [60, '60% trắc nghiệm – 40% tự luận', 24, 4],
+  [50, '50% trắc nghiệm – 50% tự luận', 20, 5], [0, '100% tự luận', 0, 8]];
+const PR_MIX = [['co-ban', 'Cơ bản', [0.6, 0.3, 0.1], 'Nhiều câu dễ'], ['can-bang', 'Cân bằng', [0.4, 0.4, 0.2], 'Dễ – vừa – khó'], ['nang-cao', 'Nâng cao', [0.2, 0.4, 0.4], 'Nhiều câu khó']];
+let PAPER = null; // đề vừa tạo: { o, tn, tl, code }
+const prOpt = () => ({ grade: 6, codes: [], ratio: 60, nTN: 24, nTL: 4, mix: 'can-bang', title: 'ĐỀ KIỂM TRA', school: '', time: 90, key: true, lines: true, ...ls.get('inde', {}) });
+// chỉ dùng làm tự luận câu có đáp án là số / biểu thức (có chữ số), không phải câu khái niệm hay "chọn ý nào"
+const ansText = (q) => plain(q.opts[q.ans]);
+const tlOK = (q) => !/nào|hình gì|là gì/.test(q.q) && /\d/.test(ansText(q));
+const pts = (v) => dc(Math.round(v * 100) / 100, 2);
+function dc(x, d) { return String(+(+x).toFixed(d)).replace('.', ','); }
+
+function buildPaper(o) {
+  const pool = SKILLS.filter((s) => o.codes.includes(s.code));
+  if (!pool.length) throw new Error('Hãy chọn ít nhất một bài.');
+  if (o.nTN + o.nTL < 1) throw new Error('Số câu trắc nghiệm và số bài tự luận đều bằng 0.');
+  const W = (PR_MIX.find((m) => m[0] === o.mix) || PR_MIX[1])[2], seen = new Set();
+  const levels = (n) => { const c = W.map((w) => Math.floor(w * n)); c[1] += n - c.reduce((a, b) => a + b, 0); return c.flatMap((k, i) => Array(k).fill(i + 1)); };
+  let order = shuffle(pool.slice()), k = 0;
+  const nextSkill = () => { if (k >= order.length) { order = shuffle(pool.slice()); k = 0; } return order[k++]; };
+  const gen = (lv, forTL) => {
+    for (let t = 0; t < 120; t++) {
+      const s = nextSkill(); let q;
+      try { q = make(s.code, lv); } catch (e) { continue; }
+      if (seen.has(q.q) || (forTL && !tlOK(q))) continue;
+      seen.add(q.q); return q;
+    }
+    return null;
+  };
+  const tn = levels(o.nTN).map((lv) => gen(lv, false)).filter(Boolean).sort((a, b) => a.lv - b.lv);
+  const [la, lb] = o.mix === 'co-ban' ? [1, 2] : o.mix === 'nang-cao' ? [2, 3] : [2, 3], tl = [];
+  for (let i = 0; i < o.nTL; i++) { const a = gen(la, true), b = gen(lb, true); const ys = [a, b].filter(Boolean); if (ys.length) tl.push(ys); }
+  return { o, tn, tl, code: 100 + Math.floor(Math.random() * 900) };
+}
+
+function paperHTML(P) {
+  const { o, tn, tl, code } = P, g = o.grade;
+  const both = tn.length && tl.length, sTN = !tl.length ? 10 : !tn.length ? 0 : o.ratio / 10, sTL = 10 - sTN;
+  const eTN = tn.length ? sTN / tn.length : 0, eTL = tl.length ? sTL / tl.length : 0;
+  const cols = (q) => { const L = Math.max(...q.opts.map((x) => plain(x).length)); return L <= 14 ? 4 : L <= 34 ? 2 : 1; };
+  const fig = (q) => (q.fig ? `<div class="pfig">${drawFig(q.fig)}</div>` : '');
+  const lines = (n) => (o.lines ? `<div class="plines">${'<div></div>'.repeat(n)}</div>` : '');
+  const stemTL = (q) => rich(q.q.replace(/\s+(là|bằng)$/, (m, w) => (/^[-−]?\d/.test(ansText(q)) ? ` ${w} bao nhiêu?` : w === 'là' ? ' là gì?' : ' bằng bao nhiêu?')));
+  let h = `<div class="ph"><div><b>Lớp toán Thầy An / Cô Anh</b><div class="pmuted">ĐT: 0848.355.888 – 0917.800.365</div><div class="pmuted">Mã đề: <b>${code}</b></div></div>
+    <div class="ph-r"><b>${esc(o.title || 'ĐỀ KIỂM TRA')}</b><div>Môn: Toán ${g}${both ? ` · ${o.ratio}% trắc nghiệm – ${100 - o.ratio}% tự luận` : ''}</div>
+    <div class="pmuted">Thời gian làm bài: ${o.time} phút (không kể thời gian phát đề)</div></div></div>
+    <div class="pname">Họ và tên: <span></span> Lớp: <span class="sm"></span> Điểm: <span class="sm"></span></div>`;
+  if (tn.length) {
+    h += `<h3 class="psec">PHẦN I. TRẮC NGHIỆM (${pts(sTN)} điểm)</h3><p class="pnote">Gồm ${tn.length} câu, mỗi câu ${pts(eTN)} điểm. Mỗi câu chỉ có một phương án đúng.</p>`;
+    h += tn.map((q, i) => `<div class="pq"><b>Câu ${i + 1}.</b> ${rich(q.q)}${fig(q)}<div class="popts c${cols(q)}">${q.opts.map((x, j) => `<span><b>${'ABCD'[j]}.</b> ${rich(x)}</span>`).join('')}</div></div>`).join('');
+    const rows = []; for (let i = 0; i < tn.length; i += 10) rows.push(tn.slice(i, i + 10).map((_, j) => i + j + 1));
+    h += `<div class="pq"><p class="pnote"><b>Bảng trả lời phần trắc nghiệm</b> (ghi chữ cái A, B, C hoặc D):</p><table class="pans">${rows.map((r) => `<tr><th>Câu</th>${r.map((n) => `<td><b>${n}</b></td>`).join('')}</tr><tr><th>Chọn</th>${r.map(() => '<td></td>').join('')}</tr>`).join('')}</table></div>`;
+  }
+  if (tl.length) {
+    h += `<h3 class="psec">PHẦN ${tn.length ? 'II' : 'I'}. TỰ LUẬN (${pts(sTL)} điểm)</h3><p class="pnote">Gồm ${tl.length} bài. Trình bày lời giải chi tiết.</p>`;
+    h += tl.map((b, i) => `<div class="pq"><b>Bài ${i + 1}</b> (${pts(eTL)} điểm).${b.length > 1 ? b.map((q, j) => `<div class="pitem"><b>${'ab'[j]})</b> ${stemTL(q)}${fig(q)}${lines(4)}</div>`).join('') : ` ${stemTL(b[0])}${fig(b[0])}${lines(6)}`}</div>`).join('');
+  }
+  h += '<p class="pend">— HẾT —</p>';
+  if (o.key) {
+    h += `<div class="pkey"><h2>ĐÁP ÁN VÀ HƯỚNG DẪN CHẤM</h2><p class="pcenter">${esc(o.title || 'ĐỀ KIỂM TRA')} · Toán ${g} · Mã đề ${code}</p>`;
+    if (tn.length) {
+      const rows = []; for (let i = 0; i < tn.length; i += 10) rows.push(tn.slice(i, i + 10).map((q, j) => [i + j + 1, 'ABCD'[q.ans]]));
+      h += `<h3 class="psec">Phần I. Trắc nghiệm (mỗi câu ${pts(eTN)} điểm)</h3><table class="pans">${rows.map((r) => `<tr><th>Câu</th>${r.map(([n]) => `<td>${n}</td>`).join('')}</tr><tr><th>Đáp án</th>${r.map(([, a]) => `<td><b>${a}</b></td>`).join('')}</tr>`).join('')}</table>`;
+      h += `<details class="pexp" open><summary>Lời giải tóm tắt phần trắc nghiệm</summary>${tn.map((q, i) => `<p><b>Câu ${i + 1} (${'ABCD'[q.ans]}).</b> ${rich(q.exp)}</p>`).join('')}</details>`;
+    }
+    if (tl.length) {
+      h += `<h3 class="psec">Phần ${tn.length ? 'II' : 'I'}. Tự luận</h3>`;
+      h += tl.map((b, i) => `<div class="pq"><b>Bài ${i + 1}</b> (${pts(eTL)} điểm)${b.map((q, j) => `<div class="pitem">${b.length > 1 ? `<b>${'ab'[j]})</b> ` : ''}${rich(q.exp)}<br><b>Đáp số:</b> ${rich(q.opts[q.ans])} <i class="pmuted">(${pts(eTL / b.length)} điểm)</i></div>`).join('')}</div>`).join('');
+    }
+    h += '</div>';
+  }
+  return h;
+}
+
+function printPage() {
+  const o = prOpt(), save = () => ls.set('inde', o);
+  if (!GRADES.includes(o.grade)) o.grade = GRADES[0];
+  const list = SKILLS.filter((s) => s.grade === o.grade);
+  setGrade(o.grade);
+  view.innerHTML = `
+  <h1>🖨️ In đề kiểm tra</h1>
+  <p class="muted">Chọn bài, tỉ lệ trắc nghiệm – tự luận rồi bấm <b>Tạo đề</b>. Đề in ra giấy A4 hoặc lưu thành file PDF, có trang đáp án và hướng dẫn chấm riêng ở cuối.</p>
+  <section class="card pad">
+    <div class="grades" role="tablist" aria-label="Chọn lớp">${GRADES.map((x) => `
+      <button role="tab" class="gtab" data-g="${x}" style="--gc:var(--g${x})" aria-selected="${x === o.grade}"><b>Toán ${x}</b><small>${SKILLS.filter((s) => s.grade === x).length} bài</small></button>`).join('')}</div>
+    <p class="label">1. Chọn bài đưa vào đề <span class="muted small">(đã chọn <b id="prCnt">0</b>)</span>
+      <button class="btn sm" id="prAll">Chọn hết</button> <button class="btn sm" id="prNone">Bỏ chọn</button></p>
+    ${Object.entries(CHAPTERS[o.grade]).map(([ch, t]) => { const L = list.filter((s) => s.ch === ch); return L.length ? `
+      <div class="prch"><button class="prch-h" data-ch="${ch}">Chương ${ch}. ${esc(t)}</button>
+      <div class="prgrid">${L.map((s) => `<label class="prsk"><input type="checkbox" value="${s.code}" ${o.codes.includes(s.code) ? 'checked' : ''}> <span><small>${esc(s.bai)}</small> ${esc(s.name)}</span></label>`).join('')}</div></div>` : ''; }).join('')}
+    <p class="label">2. Cấu trúc đề</p>
+    <div class="form two">
+      <label>Tỉ lệ điểm<select id="prRatio">${PR_RATIO.map(([v, t]) => `<option value="${v}" ${v === o.ratio ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>Thời gian làm bài<select id="prTime">${[15, 45, 60, 90, 120].map((m) => `<option ${m === o.time ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+      <label>Số câu trắc nghiệm<input id="prTN" type="number" min="0" max="60" value="${o.nTN}"></label>
+      <label>Số bài tự luận (mỗi bài 2 ý a, b)<input id="prTL" type="number" min="0" max="10" value="${o.nTL}"></label>
+      <label>Tên đề<input id="prTitle" value="${esc(o.title)}" placeholder="vd: ĐỀ KIỂM TRA GIỮA HỌC KÌ I"></label>
+    </div>
+    <div class="chips"><b class="rv-lb">Mức độ:</b>${PR_MIX.map(([v, t, , d]) => `<button class="chip${o.mix === v ? ' on' : ''}" data-mix="${v}" title="${d}">${t}</button>`).join('')}</div>
+    <label class="check"><input type="checkbox" id="prKey" ${o.key ? 'checked' : ''}> Kèm trang đáp án và hướng dẫn chấm (trang riêng ở cuối)</label>
+    <label class="check"><input type="checkbox" id="prLines" ${o.lines ? 'checked' : ''}> Chừa dòng kẻ để làm bài tự luận ngay trên đề</label>
+    <div class="row"><button class="btn pri big" id="prMake">✨ Tạo đề</button>
+      <span id="prActs" ${PAPER ? '' : 'hidden'}><button class="btn pri" id="prPrint">🖨️ In / Lưu PDF</button> <button class="btn" id="prAgain">🔄 Đổi đề khác</button></span></div>
+    <p class="muted small">Bấm <b>In / Lưu PDF</b> rồi chọn máy in, hoặc chọn <b>Lưu dưới dạng PDF</b> để được file PDF. Trên iPhone: bấm nút Chia sẻ của hộp in rồi Lưu vào Tệp.</p>
+  </section>
+  <section class="card pad prprev"><div class="paper" id="paper">${PAPER && PAPER.o.grade === o.grade ? paperHTML(PAPER) : '<p class="muted center">Chọn bài rồi bấm “Tạo đề”, bản xem trước hiện ở đây.</p>'}</div></section>`;
+  const boxes = $$('.prsk input'), cnt = () => { o.codes = boxes.filter((b) => b.checked).map((b) => b.value).concat(o.codes.filter((c) => !c.startsWith(o.grade + '-'))); $('#prCnt').textContent = boxes.filter((b) => b.checked).length; save(); };
+  cnt();
+  boxes.forEach((b) => (b.onchange = cnt));
+  $('#prAll').onclick = () => { boxes.forEach((b) => (b.checked = true)); cnt(); };
+  $('#prNone').onclick = () => { boxes.forEach((b) => (b.checked = false)); cnt(); };
+  $$('.prch-h').forEach((h) => (h.onclick = () => { const bs = $$('input', h.nextElementSibling), on = !bs.every((b) => b.checked); bs.forEach((b) => (b.checked = on)); cnt(); }));
+  $$('[data-g]').forEach((b) => (b.onclick = () => { o.grade = +b.dataset.g; save(); printPage(); }));
+  $$('[data-mix]').forEach((b) => (b.onclick = () => { o.mix = b.dataset.mix; save(); $$('[data-mix]').forEach((x) => x.classList.toggle('on', x === b)); }));
+  $('#prRatio').onchange = (e) => { const r = PR_RATIO.find((x) => x[0] === +e.target.value); o.ratio = r[0]; o.nTN = r[2]; o.nTL = r[3]; $('#prTN').value = r[2]; $('#prTL').value = r[3]; save(); };
+  const num = (id, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+$(id).value || 0)));
+  const read = () => { o.nTN = num('#prTN', 0, 60); o.nTL = num('#prTL', 0, 10); o.time = +$('#prTime').value; o.title = $('#prTitle').value.trim(); o.key = $('#prKey').checked; o.lines = $('#prLines').checked; save(); };
+  ['#prTN', '#prTL', '#prTime', '#prTitle', '#prKey', '#prLines'].forEach((id) => ($(id).onchange = read));
+  const make1 = () => {
+    read();
+    try { PAPER = buildPaper({ ...o, codes: o.codes.filter((c) => c.startsWith(o.grade + '-')) }); } catch (e) { toast(e.message, true); return; }
+    $('#paper').innerHTML = paperHTML(PAPER); $('#prActs').hidden = false;
+    const want = o.nTL, got = PAPER.tl.length;
+    toast(got < want ? `Đã tạo đề. Các bài đã chọn chỉ đủ ${got} bài tự luận, hãy chọn thêm bài.` : 'Đã tạo đề, xem trước bên dưới.', got < want);
+    $('#paper').scrollIntoView({ behavior: 'smooth' });
+  };
+  $('#prMake').onclick = make1;
+  if ($('#prAgain')) $('#prAgain').onclick = make1;
+  $('#prPrint').onclick = () => {
+    if (!PAPER) return;
+    let area = $('#printArea'); if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.appendChild(area); }
+    area.innerHTML = `<div class="paper">${$('#paper').innerHTML}</div>`;
+    const t0 = document.title; document.title = `De_Toan${PAPER.o.grade}_ma${PAPER.code}`;
+    setTimeout(() => { try { window.print(); } catch (e) { toast('Không mở được hộp in.', true); } document.title = t0; }, 150);
+  };
+}
+
 /* ================= ĐIỀU HƯỚNG ================= */
 let navSeq = 0; // tăng mỗi lần đổi trang; trang chờ máy chủ chỉ vẽ nếu số này chưa đổi
 function route() {
@@ -656,6 +796,7 @@ function route() {
   if (name === 'ca-nhan') return profile();
   if (name === 'tai-khoan') return accounts();
   if (name === 'duyet') return reviewPage();
+  if (name === 'in-de') return printPage();
   home();
 }
 
