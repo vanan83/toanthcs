@@ -6,8 +6,8 @@ import { render as drawFig } from './svg.js';
 import { ls, call, SERVER_ON } from './api.js';
 
 // Phiên bản = ngày cập nhật (năm.tháng.ngày). Mỗi lần sửa app: đổi dòng này và tăng CACHE trong sw.js.
-const VERSION = '2026.11.30';
-const VERSION_NOTE = 'thêm In đề kiểm tra: trắc nghiệm + tự luận theo tỉ lệ, trang đáp án riêng, in/lưu PDF'; // chỉ ghi chú trong code, không hiện ra màn hình
+const VERSION = '2026.11.30-2';
+const VERSION_NOTE = 'In đề: nút Mẫu đề thi thử vào 10 (Toán 9, tự luận, 120 phút)'; // chỉ ghi chú trong code, không hiện ra màn hình
 const ADMIN = 'Quản trị';
 const LV = ['', 'Dễ', 'Vừa', 'Khó'];
 const $ = (s, el = document) => el.querySelector(s);
@@ -685,7 +685,7 @@ function paperHTML(P) {
   const lines = (n) => (o.lines ? `<div class="plines">${'<div></div>'.repeat(n)}</div>` : '');
   const stemTL = (q) => rich(q.q.replace(/\s+(là|bằng)$/, (m, w) => (/^[-−]?\d/.test(ansText(q)) ? ` ${w} bao nhiêu?` : w === 'là' ? ' là gì?' : ' bằng bao nhiêu?')));
   let h = `<div class="ph"><div><b>Lớp toán Thầy An / Cô Anh</b><div class="pmuted">ĐT: 0848.355.888 – 0917.800.365</div><div class="pmuted">Mã đề: <b>${code}</b></div></div>
-    <div class="ph-r"><b>${esc(o.title || 'ĐỀ KIỂM TRA')}</b><div>Môn: Toán ${g}${both ? ` · ${o.ratio}% trắc nghiệm – ${100 - o.ratio}% tự luận` : ''}</div>
+    <div class="ph-r"><b>${esc(o.title || 'ĐỀ KIỂM TRA')}</b><div>Môn: ${/VÀO LỚP 10/i.test(o.title || '') ? 'Toán (thi tuyển sinh vào lớp 10)' : 'Toán ' + g}${both ? ` · ${o.ratio}% trắc nghiệm – ${100 - o.ratio}% tự luận` : ''}</div>
     <div class="pmuted">Thời gian làm bài: ${o.time} phút (không kể thời gian phát đề)</div></div></div>
     <div class="pname">Họ và tên: <span></span> Lớp: <span class="sm"></span> Điểm: <span class="sm"></span></div>`;
   if (tn.length) {
@@ -700,7 +700,7 @@ function paperHTML(P) {
   }
   h += '<p class="pend">— HẾT —</p>';
   if (o.key) {
-    h += `<div class="pkey"><h2>ĐÁP ÁN VÀ HƯỚNG DẪN CHẤM</h2><p class="pcenter">${esc(o.title || 'ĐỀ KIỂM TRA')} · Toán ${g} · Mã đề ${code}</p>`;
+    h += `<div class="pkey"><h2>ĐÁP ÁN VÀ HƯỚNG DẪN CHẤM</h2><p class="pcenter">${esc(o.title || 'ĐỀ KIỂM TRA')}${/VÀO LỚP 10/i.test(o.title || '') ? '' : ` · Toán ${g}`} · Mã đề ${code}</p>`;
     if (tn.length) {
       const rows = []; for (let i = 0; i < tn.length; i += 10) rows.push(tn.slice(i, i + 10).map((q, j) => [i + j + 1, 'ABCD'[q.ans]]));
       h += `<h3 class="psec">Phần I. Trắc nghiệm (mỗi câu ${pts(eTN)} điểm)</h3><table class="pans">${rows.map((r) => `<tr><th>Câu</th>${r.map(([n]) => `<td>${n}</td>`).join('')}</tr><tr><th>Đáp án</th>${r.map(([, a]) => `<td><b>${a}</b></td>`).join('')}</tr>`).join('')}</table>`;
@@ -731,7 +731,7 @@ function printPage() {
     ${Object.entries(CHAPTERS[o.grade]).map(([ch, t]) => { const L = list.filter((s) => s.ch === ch); return L.length ? `
       <div class="prch"><button class="prch-h" data-ch="${ch}">Chương ${ch}. ${esc(t)}</button>
       <div class="prgrid">${L.map((s) => `<label class="prsk"><input type="checkbox" value="${s.code}" ${o.codes.includes(s.code) ? 'checked' : ''}> <span><small>${esc(s.bai)}</small> ${esc(s.name)}</span></label>`).join('')}</div></div>` : ''; }).join('')}
-    <p class="label">2. Cấu trúc đề</p>
+    <p class="label">2. Cấu trúc đề <button class="btn sm" id="prVao10" title="Chọn sẵn toàn bộ bài Toán 9, 100% tự luận, 120 phút">🎓 Mẫu đề thi thử vào 10</button></p>
     <div class="form two">
       <label>Tỉ lệ điểm<select id="prRatio">${PR_RATIO.map(([v, t]) => `<option value="${v}" ${v === o.ratio ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Thời gian làm bài<select id="prTime">${[15, 45, 60, 90, 120].map((m) => `<option ${m === o.time ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
@@ -768,6 +768,11 @@ function printPage() {
     $('#paper').scrollIntoView({ behavior: 'smooth' });
   };
   $('#prMake').onclick = make1;
+  $('#prVao10').onclick = () => {
+    Object.assign(o, { grade: 9, codes: SKILLS.filter((s) => s.grade === 9).map((s) => s.code), ratio: 0, nTN: 0, nTL: 5, mix: 'can-bang',
+      title: 'ĐỀ THI THỬ VÀO LỚP 10 – MÔN TOÁN', time: 120, key: true });
+    save(); printPage(); toast('Đã chọn mẫu đề thi thử vào 10: toàn bộ Toán 9, 5 bài tự luận, 120 phút. Có thể chỉnh lại rồi bấm Tạo đề.');
+  };
   if ($('#prAgain')) $('#prAgain').onclick = make1;
   $('#prPrint').onclick = () => {
     if (!PAPER) return;
