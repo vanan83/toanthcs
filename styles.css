@@ -462,3 +462,5 @@ label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
   #printArea .pkey { border-top: 0; margin-top: 0; padding-top: 0; }
   #printArea .pexp summary { list-style: none; }
 }
+/* iPhone: chữ ô nhập < 16px thì Safari tự phóng to khi bấm vào ô (chỉ áp cho iOS) */
+@supports (-webkit-touch-callout:none){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea{font-size:16px!important}}
