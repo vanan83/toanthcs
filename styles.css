@@ -453,7 +453,7 @@ label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
 .paper .fig .tx { fill: #000; } .paper .fig .rg { fill: #888; fill-opacity: .22; }
 #printArea { display: none; }
 @media print {
-  @page { size: A4; margin: 12mm; }
+  @page { size: A4; margin: 15mm 15mm 15mm 20mm; }
   body { background: #fff !important; padding: 0 !important; }
   body.printing > *:not(#printArea), body:has(#printArea:not(:empty)) > *:not(#printArea) { display: none !important; }
   #printArea { display: block; }

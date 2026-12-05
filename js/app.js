@@ -6,8 +6,8 @@ import { render as drawFig } from './svg.js';
 import { ls, call, SERVER_ON } from './api.js';
 
 // Phiên bản = ngày cập nhật (năm.tháng.ngày). Mỗi lần sửa app: đổi dòng này và tăng CACHE trong sw.js.
-const VERSION = '2026.11.30-2';
-const VERSION_NOTE = 'In đề: nút Mẫu đề thi thử vào 10 (Toán 9, tự luận, 120 phút)'; // chỉ ghi chú trong code, không hiện ra màn hình
+const VERSION = '2026.12.05';
+const VERSION_NOTE = 'In đề: lề trên/phải/dưới 1,5 cm, trái 2 cm'; // chỉ ghi chú trong code, không hiện ra màn hình
 const ADMIN = 'Quản trị';
 const LV = ['', 'Dễ', 'Vừa', 'Khó'];
 const $ = (s, el = document) => el.querySelector(s);
